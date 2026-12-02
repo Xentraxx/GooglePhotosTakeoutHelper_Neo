@@ -45,6 +45,7 @@ class MimeTypeService {
     'image/webp': 'webp',
     'image/heic': 'heic',
     'image/avif': 'avif',
+    'image/jxl': 'jxl',
     'image/bmp': 'bmp',
     'image/svg+xml': 'svg',
 

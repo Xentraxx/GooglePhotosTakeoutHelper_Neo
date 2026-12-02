@@ -183,8 +183,10 @@ class InteractivePresenterService with LoggerMixin {
 
   /// Prompts user to select input directory
   Future<void> promptForInputDirectory() async {
-    print('Select the directory where you extracted all your takeout archives');
-    print('(Make sure they are merged => there is only one "Takeout" folder!)');
+    print(
+      'Select your Google Photos folder '
+      '(e.g. "Takeout/Google Photos", in your account language)',
+    );
     if (enableSleep) await _sleep(1);
   }
 

@@ -77,32 +77,25 @@ class PlatformService {
 
   /// Gets disk free space on Windows using GetDiskFreeSpaceEx
   int? _getDiskFreeWindows(final String path) {
-    try {
-      final pathPtr = path.toNativeUtf16();
-      final freeBytes = calloc<Uint64>();
-      final totalBytes = calloc<Uint64>();
+    final pathPtr = path.toPcwstr();
+    final freeBytes = calloc<Uint64>();
+    final totalBytes = calloc<Uint64>();
 
+    try {
       final result = GetDiskFreeSpaceEx(
         pathPtr,
         freeBytes,
         totalBytes,
         nullptr,
       );
-
-      if (result != 0) {
-        final free = freeBytes.value;
-        calloc.free(pathPtr);
-        calloc.free(freeBytes);
-        calloc.free(totalBytes);
-        return free;
-      }
-
-      calloc.free(pathPtr);
-      calloc.free(freeBytes);
-      calloc.free(totalBytes);
+      return result.value ? freeBytes.value : null;
     } catch (e) {
       // Ignore errors and return null
+      return null;
+    } finally {
+      free(pathPtr);
+      calloc.free(freeBytes);
+      calloc.free(totalBytes);
     }
-    return null;
   }
 }

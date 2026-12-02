@@ -1,3 +1,16 @@
+## 6.4.3
+
+### 🐞 **Bug Fixes**
+- **Full-account Takeouts no longer resolve to an unrelated service folder (issue #156)** — `PathResolverService` accepted the input folder itself whenever any of its child folders merely contained a media file. In a full-account export the `Takeout` root meets that condition (e.g. via `Google Notizen`), so it was treated as the Google Photos folder and Keep/Drive files were processed. With archives, the resolver returned the first subfolder matching the same weak rule, which depended on filesystem listing order and picked `Drive`. A folder named `Takeout` (including multi-part roots such as `Takeout 2`) is now never accepted as the Google Photos folder, and candidates inside a Takeout root are ranked deterministically: localized `Photos from YYYY` year folders first, then folders holding per-media JSON sidecars (album-only exports), and the legacy media-file rule only outside a Takeout root. Directory listings are sorted, and an ambiguous result aborts with a message listing the candidates instead of silently processing the wrong folder.
+- **`--input` now clearly points at the Google Photos folder** — CLI help, the interactive picker prompt, README examples/options and the resolution error message all say to pass e.g. `~/Takeout/Google Photos` (localized folder name) instead of the Takeout root.
+- **The effective Google Photos folder is written to the log file** — every run logs `Resolved Google Photos folder: <path>` (including the late-extraction and `--keep-input` clone paths), so the processed folder can be verified afterwards.
+
+### ⚙️ **Maintenance**
+- **Updated `win32` to 6.4.0** — the three FFI call sites (`PlatformService.getDiskFreeSpace`, `WindowsSymlinkService`, `UpdateCreationTimeService`) were migrated to the 6.x API: `PCWSTR` strings via `arena.pcwstr()`/`toPcwstr()`, strongly typed handles (`HANDLE.isValid`, `HANDLE.close()`) and enum extension types (`FILE_SHARE_MODE`, `FILE_FLAGS_AND_ATTRIBUTES`, `SYMBOLIC_LINK_FLAGS`), and `Win32Result<T>` so `CreateFile`/`CreateSymbolicLink`/`GetFileAttributes`/`GetVolumeInformation`/`GetDiskFreeSpaceEx` failures use the error code captured atomically at the call instead of a possibly-clobbered `GetLastError()`. Win32 6.3+ no longer ships a native helper DLL, so no MSVC or build-hook requirement is added; `ffi_leak_tracker` is pulled in transitively.
+
+### 🧪 **Tests**
+- Regression tests for issue #156: full-account layouts (German `Google Fotos`, Keep image, Drive subfolders) resolve correctly from the `Takeout` root and from its parent regardless of directory creation order; album-only exports resolve via JSON sidecars; ambiguous layouts throw instead of guessing; an e2e test verifies that only Google Photos files are moved while Drive/Keep files stay untouched, both for extracted folders and for the built-in tgz extraction path.
+
 ## 6.4.2
 
 ### ✨ **New Features**

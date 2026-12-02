@@ -153,6 +153,7 @@ void main() {
       test('covers common modern formats', () {
         expect(service.getPreferredExtension('image/avif'), equals('avif'));
         expect(service.getPreferredExtension('image/heic'), equals('heic'));
+        expect(service.getPreferredExtension('image/jxl'), equals('jxl'));
         expect(service.getPreferredExtension('video/webm'), equals('webm'));
       });
     });

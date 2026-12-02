@@ -515,7 +515,14 @@ ArgParser _createArgumentParser() => ArgParser()
     defaultsTo: true,
   )
   ..addFlag('verbose', abbr: 'v', help: 'Shows extensive output')
-  ..addOption('input', abbr: 'i', help: 'Input folder with extracted takeouts')
+  ..addOption(
+    'input',
+    abbr: 'i',
+    help:
+        'Path to your Google Photos folder (e.g. "~/Takeout/Google Photos", '
+        'in your account language), or your Takeout archive files '
+        '(.zip / .tgz / .tar)',
+  )
   ..addOption('output', abbr: 'o', help: 'Output folder for organized photos')
   ..addOption(
     'albums',
@@ -649,7 +656,7 @@ When ready, download all .zip/.tgz files (or extract them beforehand).
 To read and write exif data, you have to install exiftool (e.g. from here https://exiftool.org)
 for your OS and make sure the executable is in a folder in the \$PATH.
 
-Then, run: gpth --input "folder/with/all/takeouts" --output "your/output/folder"
+Then, run: gpth --input "Takeout/Google Photos" --output "your/output/folder"
 ...and gpth will parse and organize all photos into one big chronological folder
 
 ${parser.usage}''');
@@ -1433,11 +1440,17 @@ Future<InputOutputPaths> _getInputOutputPaths(
   // Resolve input path to Google Photos directory using the domain service
   try {
     inputPath = PathResolverService.resolveGooglePhotosPath(inputPath);
+    // Persist the effective folder in the log file: without this it is
+    // impossible to tell afterwards which folder was actually processed
+    // (issue #156).
+    logPrint('Resolved Google Photos folder: $inputPath');
   } catch (e) {
     logError('Path resolution failed: $e');
     _exitWithMessage(
       12,
-      'Could not resolve Google Photos directory from input path: ${e.toString()}. Make sure the folder contains a Takeout/Google Photos structure or pass the correct --input path.',
+      'Could not resolve Google Photos folder from input path: ${e.toString()}\n'
+      'Point --input at your Google Photos folder, e.g. '
+      '"<path>/Takeout/Google Photos" (the folder name is localized).',
     );
   }
 
@@ -1626,7 +1639,8 @@ Future<ProcessingResult> _executeProcessing(
           inputDir = Directory(resolvedInside);
           extractedNow = true;
           logPrint(
-            'Extraction completed in execute(); effective input is now $resolvedInside',
+            'Extraction completed in execute(); resolved Google Photos folder: '
+            '$resolvedInside',
           );
         }
       }
@@ -1667,7 +1681,9 @@ Future<ProcessingResult> _executeProcessing(
     final String resolvedInsideClone =
         PathResolverService.resolveGooglePhotosPath(clonedRoot.path);
     effectiveInputDir = Directory(resolvedInsideClone);
-    logPrint('Effective input inside clone: $resolvedInsideClone');
+    logPrint(
+      'Resolved Google Photos folder inside clone: $resolvedInsideClone',
+    );
   } else if (config.keepInput && inputExtractedFromZipFlag) {
     // Explicit message explaining why we skip clone
     logWarning(

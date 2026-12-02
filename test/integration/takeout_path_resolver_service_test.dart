@@ -236,6 +236,181 @@ void main() {
       });
     });
 
+    group('full-account exports (issue #156)', () {
+      /// Builds a full-account Takeout layout with 40-ish unrelated services.
+      void createFullAccountTakeout() {
+        fixture.createDirectory('Takeout/Google Fotos/Fotos von 2023');
+        fixture.createImageWithExif(
+          'Takeout/Google Fotos/Fotos von 2023/foto.jpg',
+        );
+        fixture.createDirectory('Takeout/Google Notizen');
+        fixture.createFile(
+          'Takeout/Google Notizen/1701ce3b5f7.b334b83222535af0.png',
+          <int>[1, 2, 3],
+        );
+        fixture.createDirectory('Takeout/Drive/Documents');
+        fixture.createImageWithExif('Takeout/Drive/Documents/drive-photo.jpg');
+        fixture.createDirectory('Takeout/Gmail');
+        fixture.createDirectory('Takeout/Maps');
+      }
+
+      test('resolves Google Fotos when --input is the Takeout folder', () {
+        createFullAccountTakeout();
+
+        final result = PathResolverService.resolveGooglePhotosPath(
+          path.join(fixture.basePath, 'Takeout'),
+        );
+
+        expect(
+          result,
+          equals(path.join(fixture.basePath, 'Takeout', 'Google Fotos')),
+        );
+      });
+
+      test('resolves Google Fotos when --input is the parent of Takeout', () {
+        createFullAccountTakeout();
+
+        final result = PathResolverService.resolveGooglePhotosPath(
+          fixture.basePath,
+        );
+
+        expect(
+          result,
+          equals(path.join(fixture.basePath, 'Takeout', 'Google Fotos')),
+        );
+      });
+
+      test('does not depend on filesystem listing order', () {
+        // Drive is created first: the previous implementation returned the
+        // first child that merely contained a media file, which was Drive.
+        fixture.createDirectory('Takeout/Drive/Documents');
+        fixture.createImageWithExif('Takeout/Drive/Documents/drive-photo.jpg');
+        fixture.createDirectory('Takeout/Google Fotos/Fotos von 2023');
+        fixture.createImageWithExif(
+          'Takeout/Google Fotos/Fotos von 2023/foto.jpg',
+        );
+
+        final result = PathResolverService.resolveGooglePhotosPath(
+          path.join(fixture.basePath, 'Takeout'),
+        );
+
+        expect(
+          result,
+          equals(path.join(fixture.basePath, 'Takeout', 'Google Fotos')),
+        );
+      });
+
+      test('supports multi-part Takeout roots ("Takeout 2")', () {
+        fixture.createDirectory('Takeout 2/Google Fotos/Fotos von 2021');
+        fixture.createImageWithExif(
+          'Takeout 2/Google Fotos/Fotos von 2021/foto.jpg',
+        );
+        fixture.createDirectory('Takeout 2/Drive');
+        fixture.createImageWithExif('Takeout 2/Drive/drive-photo.jpg');
+
+        final result = PathResolverService.resolveGooglePhotosPath(
+          path.join(fixture.basePath, 'Takeout 2'),
+        );
+
+        expect(
+          result,
+          equals(path.join(fixture.basePath, 'Takeout 2', 'Google Fotos')),
+        );
+      });
+
+      test('resolves album-only exports via JSON sidecars', () {
+        // Selective album exports have no year folders; the sidecar evidence
+        // distinguishes them from unrelated services that merely hold images.
+        fixture.createDirectory('Takeout/Google Fotos/Family');
+        fixture.createImageWithExif('Takeout/Google Fotos/Family/family.jpg');
+        fixture.createFile('Takeout/Google Fotos/Family/family.jpg.json', <int>[
+          123,
+          125,
+        ]);
+        fixture.createDirectory('Takeout/Drive/Documents');
+        fixture.createImageWithExif('Takeout/Drive/Documents/drive-photo.jpg');
+
+        final result = PathResolverService.resolveGooglePhotosPath(
+          path.join(fixture.basePath, 'Takeout'),
+        );
+
+        expect(
+          result,
+          equals(path.join(fixture.basePath, 'Takeout', 'Google Fotos')),
+        );
+      });
+
+      test('throws instead of guessing when several folders match', () {
+        fixture.createDirectory('Takeout/Fotos A/Fotos von 2023');
+        fixture.createImageWithExif('Takeout/Fotos A/Fotos von 2023/a.jpg');
+        fixture.createDirectory('Takeout/Fotos B/Fotos von 2024');
+        fixture.createImageWithExif('Takeout/Fotos B/Fotos von 2024/b.jpg');
+
+        expect(
+          () => PathResolverService.resolveGooglePhotosPath(
+            path.join(fixture.basePath, 'Takeout'),
+          ),
+          throwsA(
+            allOf(
+              isA<InvalidTakeoutStructureException>(),
+              predicate<InvalidTakeoutStructureException>(
+                (final e) =>
+                    e.toString().contains('Fotos A') &&
+                    e.toString().contains('Fotos B'),
+              ),
+            ),
+          ),
+        );
+      });
+
+      test('never returns a Takeout root as the Photos folder', () {
+        // Parent of Takeout whose Photos folder has no year folders and no
+        // sidecars: nothing proves which child is Google Photos, so the run
+        // must fail instead of returning the Takeout container itself.
+        fixture.createDirectory('Export/Takeout/Google Fotos');
+        fixture.createImageWithExif('Export/Takeout/Google Fotos/family.jpg');
+
+        expect(
+          () => PathResolverService.resolveGooglePhotosPath(
+            path.join(fixture.basePath, 'Export'),
+          ),
+          throwsA(isA<InvalidTakeoutStructureException>()),
+        );
+      });
+
+      test(
+        'throws when a full-account export has no recognizable Photos folder',
+        () {
+          fixture.createDirectory('Takeout/Google Notizen');
+          fixture.createFile('Takeout/Google Notizen/note-image.png', <int>[
+            1,
+            2,
+            3,
+          ]);
+          fixture.createDirectory('Takeout/Drive/Documents');
+          fixture.createImageWithExif(
+            'Takeout/Drive/Documents/drive-photo.jpg',
+          );
+
+          expect(
+            () => PathResolverService.resolveGooglePhotosPath(
+              path.join(fixture.basePath, 'Takeout'),
+            ),
+            throwsA(
+              allOf(
+                isA<InvalidTakeoutStructureException>(),
+                predicate<InvalidTakeoutStructureException>(
+                  (final e) => e.toString().contains(
+                    'Could not find valid Google Photos Takeout structure',
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    });
+
     group('error handling', () {
       test('provides helpful error message for invalid structure', () {
         final invalidDir = fixture.createDirectory('NotAGooglePhotosExport');

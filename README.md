@@ -86,7 +86,7 @@ dart compile exe bin/gpth.dart -o gpth
   **If you're using Arch btw, here is a PKGBUILD**
 ```bash
 pkgname=gpth-neo-bin
-pkgver=5.0.9
+pkgver=6.4.3
 pkgrel=1
 pkgdesc='Tool to help you with exporting stuff from Google Photos'
 arch=('x86_64')
@@ -139,6 +139,9 @@ GPTH can extract your Google Takeout archive files (`.zip`, `.tgz` / `.tar.gz`, 
 3. Choose "ZIP" (or "TGZ") and "50GB" and click on "Create export" (if you choose 2GB and you have e.g. videos larger than 2GB, they will be exported in an unsupported way)
 4. Wait for it to finish and then download all archive files (`.zip` or `.tgz`).
 
+> [!NOTE]
+> A full-account export contains many other services (Drive, Gmail, Keep, …). GPTH only processes your **Google Photos** folder; the other services are left untouched.
+
 ### 2. Choose Your Extraction Method
 
 GPTH now supports automatic extraction directly from archive files (.zip and .tgz):
@@ -158,8 +161,8 @@ The biggest downside is, that you need the processing power to extract on the de
 
 #### Option B: Manual Extraction (Traditional)
 1. Extract all files manually (.zip, .tgz, .tar.gz and .tar are all accepted as `--input`)
-2. Merge them so you have one unified "Takeout" folder
-3. When running GPTH, select "Use already extracted folder"
+2. Open the extracted `Takeout` folder and locate the **Google Photos** folder for your account language (`Google Photos`, `Google Fotos`, …)
+3. Point `--input` at that folder, e.g. `--input "~/Takeout/Google Photos"`
 
 <img width="75%" alt="Unzip image tutorial" src="https://user-images.githubusercontent.com/40139196/229361367-b9803ab9-2724-4ddf-9af5-4df507e02dfe.png">
 
@@ -301,14 +304,14 @@ By default, non-album photos are written under `ALL_PHOTOS`. You can customize t
 For automation, headless systems, or advanced users:
 
 ```bash
-gpth --input "/path/to/takeout" --output "/path/to/organized" --albums "shortcut"
+gpth --input "/path/to/Takeout/Google Photos" --output "/path/to/organized" --albums "shortcut"
 ```
 
 ### Core Arguments
 
 | Argument         | Description                                                                                   |
 |------------------|-----------------------------------------------------------------------------------------------|
-| `--input`, `-i`  | Input folder containing extracted Takeout or your unextracted archive files (.zip / .tgz / .tar)                    |
+| `--input`, `-i`  | Path to your **Google Photos folder**, e.g. `~/Takeout/Google Photos` (the folder name is localized, e.g. `Google Fotos`). Archive files (.zip / .tgz / .tar) are also accepted |
 | `--output`, `-o` | Output folder for organized photos                                                            |
 | `--albums`       | Album handling: `shortcut`, `duplicate-copy`, `reverse-shortcut`, `json`, `nothing`, `ignore` |
 | `--hardlink`     | Windows only: for `shortcut` and `reverse-shortcut`, create hard links instead of symlinks (same drive required) |
@@ -493,22 +496,22 @@ If ExifTool is **not** found in `PATH` or next to the GPTH binary, GPTH falls ba
 
 **Basic usage:**
 ```bash
-gpth --input "~/Takeout" --output "~/Photos" --albums "shortcut"
+gpth --input "~/Takeout/Google Photos" --output "~/Photos" --albums "shortcut"
 ```
 
 **Move files with year folders:**
 ```bash
-gpth --input "~/Takeout" --output "~/Photos" --divide-to-dates 1
+gpth --input "~/Takeout/Google Photos" --output "~/Photos" --divide-to-dates 1
 ```
 
 **Full metadata processing:**
 ```bash
-gpth --input "~/Takeout" --output "~/Photos" --transform-pixel-mp jpg --albums "duplicate-copy"
+gpth --input "~/Takeout/Google Photos" --output "~/Photos" --transform-pixel-mp jpg --albums "duplicate-copy"
 ```
 
 **Separate partner shared media with date organization:**
 ```bash
-gpth --input "~/Takeout" --output "~/Photos" --transform-pixel-mp jpg --divide-partner-shared --divide-to-dates 1
+gpth --input "~/Takeout/Google Photos" --output "~/Photos" --transform-pixel-mp jpg --divide-partner-shared --divide-to-dates 1
 ```
 
 **Fix dates in existing folder:**
@@ -547,7 +550,7 @@ Separates partner shared media from personal uploads for better organization:
 
 **Enable partner sharing separation:**
 ```bash
-gpth --input "~/Takeout" --output "~/Photos" --divide-partner-shared
+gpth --input "~/Takeout/Google Photos" --output "~/Photos" --divide-partner-shared
 ```
 
 ### 📁 Flexible Organization
@@ -573,6 +576,8 @@ gpth --input "~/Takeout" --output "~/Photos" --divide-partner-shared
 ## Troubleshooting
 
 ### Common Issues
+
+**Wrong files were moved / Google Photos was ignored**: `--input` must point at your **Google Photos folder** (e.g. `~/Takeout/Google Photos`, localized like `Google Fotos`). Every run logs the folder it actually processed — look for `Resolved Google Photos folder:` in the log file.
 
 **"No photos found"**: Make sure you have a unified Takeout folder structure with "Photos from YYYY" folders.
 

@@ -122,27 +122,25 @@ class WindowsSymlinkService with LoggerMixin {
     if (!root.endsWith('\\') && !root.endsWith('/')) root = '$root\\';
 
     return using((final Arena arena) {
-      final rootPtr = root.toNativeUtf16(allocator: arena);
+      final rootPtr = arena.pcwstr(root);
 
       // Allocate a DWORD (Uint32) for the file system flags
       final flagsPtr = arena.allocate<ffi.Uint32>(ffi.sizeOf<ffi.Uint32>());
 
       final ok = GetVolumeInformation(
         rootPtr,
-        ffi.nullptr, // lpVolumeNameBuffer
+        null, // lpVolumeNameBuffer
         0, // nVolumeNameSize
         ffi.nullptr, // lpVolumeSerialNumber
         ffi.nullptr, // lpMaximumComponentLength
         flagsPtr, // lpFileSystemFlags
-        ffi.nullptr, // lpFileSystemNameBuffer
+        null, // lpFileSystemNameBuffer
         0, // nFileSystemNameSize
       );
 
-      if (ok == 0) return false;
+      if (!ok.value) return false;
 
-      // Use lowerCamelCase to avoid lint warnings.
-      const int fileSupportsReparsePoints = 0x00000080;
-      return (flagsPtr.value & fileSupportsReparsePoints) != 0;
+      return (flagsPtr.value & FILE_SUPPORTS_REPARSE_POINTS) != 0;
     });
   }
 
@@ -213,14 +211,13 @@ class WindowsSymlinkService with LoggerMixin {
   void _createSymlinkSync(final String symlinkPath, final String targetPath) {
     using((final Arena arena) {
       // Convert paths to native UTF16
-      final symlinkPathPtr = symlinkPath.toNativeUtf16(allocator: arena);
-      final targetPathPtr = targetPath.toNativeUtf16(allocator: arena);
+      final symlinkPathPtr = arena.pcwstr(symlinkPath);
+      final targetPathPtr = arena.pcwstr(targetPath);
 
       // Delete existing symlink if it exists
       final existingAttributes = GetFileAttributes(symlinkPathPtr);
-      if (existingAttributes != 0xFFFFFFFF) {
-        // INVALID_FILE_ATTRIBUTES
-        if ((existingAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+      if (existingAttributes.value != _invalidFileAttributes) {
+        if ((existingAttributes.value & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
           // It's a reparse point (symlink), delete it
           DeleteFile(symlinkPathPtr);
         }
@@ -229,19 +226,20 @@ class WindowsSymlinkService with LoggerMixin {
       // Determine if target is a directory
       final targetAttributes = GetFileAttributes(targetPathPtr);
       final isDirectory =
-          targetAttributes != 0xFFFFFFFF && // INVALID_FILE_ATTRIBUTES
-          (targetAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+          targetAttributes.value != _invalidFileAttributes &&
+          (targetAttributes.value & FILE_ATTRIBUTE_DIRECTORY) != 0;
 
       // Create symbolic link
       // SYMBOLIC_LINK_FLAG_DIRECTORY = 0x1 for directories, 0x0 for files
       // SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE = 0x2 (Windows 10 Creator Update+)
-      final flags = (isDirectory ? 0x1 : 0x0) | 0x2;
+      final flags = SYMBOLIC_LINK_FLAGS((isDirectory ? 0x1 : 0x0) | 0x2);
 
       final result = CreateSymbolicLink(symlinkPathPtr, targetPathPtr, flags);
 
-      if (result == 0) {
+      if (!result.value) {
         throw Exception(
-          'Failed to create symbolic link: Win32 error 0x${GetLastError().toRadixString(16)}. '
+          'Failed to create symbolic link: Win32 error '
+          '0x${result.error.toRadixString(16)}. '
           'Note: Creating symlinks may require Developer Mode to be enabled on Windows 10/11.',
         );
       }
@@ -251,6 +249,9 @@ class WindowsSymlinkService with LoggerMixin {
       );
     });
   }
+
+  /// Returned by file attribute APIs for a non-existent path.
+  static const int _invalidFileAttributes = 0xFFFFFFFF;
 
   /// Creates a symbolic link using Dart's Link class as fallback
   ///

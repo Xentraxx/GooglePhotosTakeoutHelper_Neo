@@ -529,7 +529,7 @@ class ConsolidatedInteractiveService with LoggerMixin {
 
     try {
       final String? selectedPath = await _showDirectoryPicker(
-        'Select Google Photos Takeout folder',
+        'Select your Google Photos folder (e.g. Takeout/Google Photos)',
       );
 
       if (selectedPath == null) {

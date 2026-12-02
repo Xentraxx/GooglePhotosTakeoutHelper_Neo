@@ -43,9 +43,11 @@ class PathResolverService {
   /// containing media files, regardless of where the user initially pointed.
   ///
   /// **RESOLUTION ALGORITHM:**
-  /// 1. Check if current path already contains Google Photos structure
-  /// 2. Look for "Takeout" subfolder and navigate into it
-  /// 3. Find the single subfolder within Takeout (Google Photos in various languages)
+  /// 1. Accept the input path itself when it already is a Google Photos folder
+  ///    (a folder literally named "Takeout" is never accepted, see issue #156)
+  /// 2. Look for a "Takeout" subfolder and navigate into it
+  /// 3. Inside a Takeout folder, pick the Google Photos subfolder deterministically:
+  ///    year folders first, then JSON-sidecar evidence, then the lenient rule
   /// 4. Validate that the final path contains expected media structure
   ///
   /// **PATH VALIDATION:**
@@ -70,15 +72,22 @@ class PathResolverService {
       );
     }
 
-    // Try the current path first - maybe it's already the Google Photos directory
-    if (_isGooglePhotosDirectory(inputDir)) {
+    // Try the current path first - maybe it's already the Google Photos directory.
+    // A Takeout root is never the Google Photos folder itself: in a full-account
+    // export it contains many unrelated services and only one of them is Google
+    // Photos, so accepting it here would process e.g. Drive or Keep (issue #156).
+    if (!_isTakeoutRootName(inputDir.path) &&
+        _isGooglePhotosDirectory(inputDir)) {
       return normalizePath(inputDir.path);
     }
 
     // Look for Takeout folder in current directory
     final takeoutDir = _findTakeoutDirectory(inputDir);
     if (takeoutDir != null) {
-      final googlePhotosDir = _findGooglePhotosInTakeout(takeoutDir);
+      final googlePhotosDir = _findGooglePhotosInTakeout(
+        takeoutDir,
+        strict: true,
+      );
       if (googlePhotosDir != null) {
         return normalizePath(googlePhotosDir.path);
       }
@@ -86,7 +95,10 @@ class PathResolverService {
 
     // Check if the current directory IS a Takeout directory
     if (_looksLikeTakeoutDirectory(inputDir)) {
-      final googlePhotosDir = _findGooglePhotosInTakeout(inputDir);
+      final googlePhotosDir = _findGooglePhotosInTakeout(
+        inputDir,
+        strict: _isTakeoutRootName(inputDir.path),
+      );
       if (googlePhotosDir != null) {
         return normalizePath(googlePhotosDir.path);
       }
@@ -96,8 +108,25 @@ class PathResolverService {
     throw InvalidTakeoutStructureException(
       'Could not find valid Google Photos Takeout structure in: $normalizedInput\n'
       'Expected structure: [path]/Takeout/Google Photos/Photos from YYYY/\n'
+      'Point --input at your Google Photos folder, e.g. "$normalizedInput'
+      '${Platform.pathSeparator}Takeout${Platform.pathSeparator}Google Photos" '
+      '(the folder name is localized).\n'
       'Make sure you have extracted the Google Takeout files correctly.',
     );
+  }
+
+  /// **CHECK IF PATH IS A TAKEOUT ROOT**
+  ///
+  /// A folder named "Takeout" (or "Takeout 2", "Takeout 3" for multi-part
+  /// exports) is the root of a Google Takeout export, never a Google Photos
+  /// folder. In a full-account export it contains one subfolder per Google
+  /// service, so it must never be accepted as the media root (issue #156).
+  ///
+  /// @param directoryPath Path of the directory to check
+  /// @returns true if the folder name looks like a Takeout root
+  static bool _isTakeoutRootName(final String directoryPath) {
+    final name = path.basename(directoryPath).trimRight().toLowerCase();
+    return RegExp(r'^takeout(\s+\d+)?$').hasMatch(name);
   }
 
   /// **CHECK IF DIRECTORY IS GOOGLE PHOTOS**
@@ -114,19 +143,17 @@ class PathResolverService {
   /// @returns true if this appears to be a Google Photos directory
   static bool _isGooglePhotosDirectory(final Directory directory) {
     try {
-      final contents = directory.listSync();
+      final contents = directory.listSync().whereType<Directory>();
 
       // Look for "Photos from YYYY" pattern
-      final hasYearFolders = contents.whereType<Directory>().any(_isYearFolder);
+      final hasYearFolders = contents.any(_isYearFolder);
 
       if (hasYearFolders) {
         return true;
       }
 
       // Alternative: Check for album folders with media files
-      final hasAlbumFolders = contents.whereType<Directory>().any(
-        _hasMediaFiles,
-      );
+      final hasAlbumFolders = contents.any(_hasMediaFiles);
 
       return hasAlbumFolders;
     } catch (e) {
@@ -186,32 +213,151 @@ class PathResolverService {
   /// **FIND GOOGLE PHOTOS IN TAKEOUT**
   ///
   /// Finds the Google Photos directory within a Takeout directory.
-  /// The Google Photos directory can have different names depending on language.
+  /// The Google Photos directory can have different names depending on language,
+  /// so candidates are ranked by structural evidence instead of name or
+  /// filesystem order:
+  ///
+  /// 1. Folders containing localized "Photos from YYYY" year folders
+  ///    ([photosFromYearFolderPattern]) — the strongest signal.
+  /// 2. Folders containing per-media JSON sidecars — album-only exports
+  ///    (selective album exports) have no year folders but always ship sidecars.
+  /// 3. Folders containing media files — the historic lenient rule, used only
+  ///    when it is unambiguous.
+  ///
+  /// Candidates are sorted by path first so the result does not depend on the
+  /// order the filesystem returns entries in (e.g. NFS). If a tier has more
+  /// than one candidate the resolution is ambiguous and an
+  /// [InvalidTakeoutStructureException] is thrown instead of silently picking
+  /// an unrelated service folder (issue #156).
   ///
   /// @param takeoutDir Takeout directory to search in
+  /// @param strict When true, ambiguity always throws. When false, an ambiguous
+  ///   result falls back to null so the caller can keep its legacy behaviour.
   /// @returns Google Photos directory if found, null otherwise
-  static Directory? _findGooglePhotosInTakeout(final Directory takeoutDir) {
+  static Directory? _findGooglePhotosInTakeout(
+    final Directory takeoutDir, {
+    required final bool strict,
+  }) {
     try {
-      final contents = takeoutDir.listSync().whereType<Directory>();
+      final List<Directory> contents =
+          takeoutDir
+              .listSync()
+              .whereType<Directory>()
+              // A nested Takeout root (e.g. when the caller passed the parent
+              // of the export) is a container, never the Photos folder.
+              .where((final d) => !_isTakeoutRootName(d.path))
+              .toList()
+            ..sort((final a, final b) => a.path.compareTo(b.path));
 
-      // First, try to find a directory that's clearly Google Photos
-      for (final dir in contents) {
-        if (_isGooglePhotosDirectory(dir)) {
-          return dir;
-        }
+      // Tier 1: localized "Photos from YYYY" year folders.
+      final List<Directory> yearFolderCandidates = contents
+          .where(_hasYearFolders)
+          .toList();
+      if (yearFolderCandidates.length == 1) {
+        return yearFolderCandidates.first;
+      }
+      if (yearFolderCandidates.length > 1) {
+        throw InvalidTakeoutStructureException(
+          _ambiguousMessage(takeoutDir, yearFolderCandidates),
+        );
       }
 
-      // If exactly one directory exists, assume it's Google Photos (common case)
-      if (contents.length == 1) {
-        final potentialGooglePhotos = contents.first;
-        if (_couldBeGooglePhotosDirectory(potentialGooglePhotos)) {
-          return potentialGooglePhotos;
+      // Tier 2: album folders carrying per-media JSON sidecars.
+      final List<Directory> sidecarCandidates = contents
+          .where(_hasMediaJsonSidecars)
+          .toList();
+      if (sidecarCandidates.length == 1) {
+        return sidecarCandidates.first;
+      }
+      if (sidecarCandidates.length > 1) {
+        throw InvalidTakeoutStructureException(
+          _ambiguousMessage(takeoutDir, sidecarCandidates),
+        );
+      }
+
+      // Tier 3: legacy lenient rule (media files in a child folder). This is a
+      // guess rather than evidence, so it is never used inside a Takeout root
+      // (strict). There, a folder must prove it is Google Photos via year
+      // folders or JSON sidecars — otherwise an unrelated service such as
+      // Drive would be processed silently (issue #156).
+      if (!strict) {
+        final List<Directory> lenientCandidates = contents
+            .where(_isGooglePhotosDirectory)
+            .toList();
+        if (lenientCandidates.length == 1) {
+          return lenientCandidates.first;
+        }
+        if (lenientCandidates.length > 1) return null;
+
+        // If exactly one directory exists, assume it's Google Photos (common case)
+        if (contents.length == 1) {
+          final potentialGooglePhotos = contents.first;
+          if (_couldBeGooglePhotosDirectory(potentialGooglePhotos)) {
+            return potentialGooglePhotos;
+          }
         }
       }
 
       return null;
     } catch (e) {
+      if (e is InvalidTakeoutStructureException) rethrow;
       return null;
+    }
+  }
+
+  /// Builds the error message shown when a Takeout folder contains more than
+  /// one folder that could be Google Photos.
+  static String _ambiguousMessage(
+    final Directory takeoutDir,
+    final List<Directory> candidates,
+  ) {
+    final names = candidates.map((final d) => path.basename(d.path)).join(', ');
+    return 'Found multiple folders that could be Google Photos in '
+        '${takeoutDir.path}: $names\n'
+        'Point --input directly at your Google Photos folder '
+        '(the folder name is localized, e.g. "Google Photos", "Google Fotos").';
+  }
+
+  /// **CHECK IF DIRECTORY HAS YEAR FOLDERS**
+  ///
+  /// Returns true when [directory] contains at least one localized
+  /// "Photos from YYYY" folder.
+  ///
+  /// @param directory Directory to check
+  /// @returns true if a year folder exists directly inside [directory]
+  static bool _hasYearFolders(final Directory directory) {
+    try {
+      return directory.listSync().whereType<Directory>().any(_isYearFolder);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// **CHECK IF DIRECTORY HAS MEDIA JSON SIDECARS**
+  ///
+  /// Returns true when [directory] contains a subfolder that directly holds a
+  /// per-media JSON sidecar (e.g. `photo.jpg.json`). Google Photos album
+  /// folders always ship these sidecars; unrelated Google service folders such
+  /// as Drive or Keep do not, which makes this a locale-independent
+  /// discriminator for album-only exports.
+  ///
+  /// @param directory Directory to check
+  /// @returns true if a child folder holds per-media JSON sidecars
+  static bool _hasMediaJsonSidecars(final Directory directory) {
+    try {
+      for (final child in directory.listSync().whereType<Directory>()) {
+        for (final file in child.listSync().whereType<File>()) {
+          if (_isJsonFile(file) &&
+              JsonMetadataMatcherService.isMediaJsonSidecarName(
+                path.basename(file.path),
+              )) {
+            return true;
+          }
+        }
+      }
+      return false;
+    } catch (e) {
+      return false;
     }
   }
 

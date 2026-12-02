@@ -178,10 +178,10 @@ class UpdateCreationTimeService with LoggerMixin {
         // Convert to extended-length path to avoid MAX_PATH issues on Windows.
         // IMPORTANT: make path absolute first; \\?\ only makes sense for absolute paths.
         final String extended = _toExtendedLengthPath(filePath);
-        final pathPtr = extended.toNativeUtf16(allocator: arena);
+        final pathPtr = arena.pcwstr(extended);
 
         // Always allow directory handles; don't follow symlinks when touching shortcuts.
-        final int flags =
+        final FILE_FLAGS_AND_ATTRIBUTES flags =
             FILE_ATTRIBUTE_NORMAL |
             FILE_FLAG_BACKUP_SEMANTICS |
             (isShortcut ? FILE_FLAG_OPEN_REPARSE_POINT : 0);
@@ -194,14 +194,14 @@ class UpdateCreationTimeService with LoggerMixin {
           nullptr, // leave security attributes null
           OPEN_EXISTING,
           flags,
-          0,
+          null,
         );
 
-        if (fileHandle == INVALID_HANDLE_VALUE) {
+        if (!fileHandle.value.isValid) {
           // Log error code captured atomically with the result.
-          final int err = GetLastError();
           logWarning(
-            '[Step 8/8] CreateFile failed for "$extended" (error=$err)',
+            '[Step 8/8] CreateFile failed for "$extended" '
+            '(error=${fileHandle.error})',
             forcePrint: true,
           );
           return false;
@@ -215,11 +215,14 @@ class UpdateCreationTimeService with LoggerMixin {
           _writeDateTimeToFileTimePtr(pWrite, dateTaken.toUtc());
 
           // Set CreationTime and LastWriteTime = dateTaken; keep LastAccessTime unchanged (nullptr)
-          final bool setOk =
-              SetFileTime(fileHandle, pCreation, nullptr, pWrite) != 0;
-          return setOk;
+          return SetFileTime(
+            fileHandle.value,
+            pCreation,
+            nullptr,
+            pWrite,
+          ).value;
         } finally {
-          CloseHandle(fileHandle);
+          fileHandle.value.close();
         }
       });
     } catch (e) {

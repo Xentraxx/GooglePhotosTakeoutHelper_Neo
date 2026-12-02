@@ -1,6 +1,6 @@
 name: gpth_neo
 description: 'Tool to help you with exporting stuff from Google Photos'
-version: 6.4.2
+version: 6.4.3
 homepage: 'https://github.com/Xentraxx/GooglePhotosTakeoutHelper'
 publish_to: 'none'
 
@@ -10,14 +10,14 @@ environment:
 dependencies:
   args: ^2.7.0
   path: ^1.9.1
-  mime: ^2.0.0
+  mime: ^2.1.0
   collection: ^1.19.1
   convert: ^3.1.2
-  crypto: ^3.0.7
-  console_bars: ^1.2.0
+  crypto: ^3.0.8
+  console_bars: ^1.3.0
   intl: ^0.20.2
   file_picker_desktop: ^1.2.0
-  exif_reader: ^4.1.0
+  exif_reader: ^4.2.0
   image:
     git:
       url: https://github.com/Xentraxx/image.git
@@ -26,13 +26,13 @@ dependencies:
   archive: ^4.0.9
   proper_filesize: ^1.0.2
   unorm_dart: ^0.3.0
-  win32: ^5.15.0
+  win32: ^6.4.0
   ffi: ^2.2.0
   coordinate_converter: ^1.2.3
-  pool: ^1.5.2
+  pool: ^1.5.3
   lru: ^1.0.3
   logging: ^1.3.0
-  meta: ^1.18.2
+  meta: ^1.19.0
   xxh3: ^1.2.0
 
 dev_dependencies:
