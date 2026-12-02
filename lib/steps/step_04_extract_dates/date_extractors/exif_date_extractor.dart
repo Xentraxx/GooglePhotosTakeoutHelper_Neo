@@ -486,9 +486,8 @@ class ExifDateExtractor with LoggerMixin {
       _nativeFullReads++;
     }
 
-    final ExifData exifData = await readExifFromBytes(
-      Uint8List.fromList(read.bytes),
-    );
+    final ExifData? exifData = await _readExifData(file, read);
+    if (exifData == null) return null;
 
     final ordered = <String, String?>{
       'EXIF DateTimeOriginal':
@@ -530,6 +529,36 @@ class ExifDateExtractor with LoggerMixin {
       }
     }
     return null;
+  }
+
+  /// Reads EXIF via exif_reader and never lets parser errors escape.
+  ///
+  /// exif_reader throws [RangeError] when an IFD entry points outside the
+  /// supplied buffer (e.g. a TIFF-based DNG whose tag data lives past the first
+  /// 64 KiB), so a head-only read is escalated to a full-file read once.
+  Future<ExifData?> _readExifData(
+    final File file,
+    final _SmartReadResult read,
+  ) async {
+    try {
+      return await readExifFromBytes(Uint8List.fromList(read.bytes));
+    } catch (e) {
+      if (!read.usedHeadOnly) {
+        logWarning('[Step 4/8] Native exif_reader failed for ${file.path}: $e');
+        return null;
+      }
+      logDebug(
+        '[Step 4/8] Head-only read of ${file.path} was rejected ($e). Retrying with the full file.',
+      );
+    }
+
+    _nativeFullReads++;
+    try {
+      return await readExifFromBytes(await file.readAsBytes());
+    } catch (e) {
+      logWarning('[Step 4/8] Native exif_reader failed for ${file.path}: $e');
+      return null;
+    }
   }
 
   Future<_SmartReadResult> _smartReadBytes(

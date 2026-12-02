@@ -179,7 +179,9 @@ void main() {
           outputPath: outputPath,
           albumBehavior: AlbumBehavior.nothing,
           dateDivision: DateDivisionLevel.year,
-          writeExif: exifTool != null,
+          // Step 7 would inject EXIF into the fabricated JPEG, so keep it off:
+          // this test asserts the tar/gzip round-trip leaves the bytes intact.
+          writeExif: false,
         ),
         inputDirectory: Directory(googlePhotosPath),
         outputDirectory: Directory(outputPath),

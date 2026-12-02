@@ -491,6 +491,37 @@ void main() {
         if (samples.isEmpty) {
           print('No cached RAW samples found for EXIF tests');
         }
+
+        // Regression: this DNG stores IFD values beyond the first 64 KiB, so a
+        // head-only buffer makes exif_reader throw and the full-file retry has
+        // to recover the real timestamp instead of surfacing a RangeError.
+        final dngSample = File('test/raw_samples/5G4A9394-uncompressed.DNG');
+        if (dngSample.existsSync()) {
+          test(
+            'recovers date from a DNG whose IFD data lies past the head window',
+            () async {
+              final cfg = GlobalConfigService()..exifToolInstalled = true;
+              final localCopy = fixture.createFile(
+                'head_window_regression.DNG',
+                await dngSample.readAsBytes(),
+              );
+              final dt = await ExifDateExtractor(
+                ServiceContainer.instance.exifTool!,
+              ).exifDateTimeExtractor(localCopy, globalConfig: cfg);
+
+              expect(dt, isNotNull);
+              expect([
+                dt!.year,
+                dt.month,
+                dt.day,
+                dt.hour,
+                dt.minute,
+                dt.second,
+              ], equals([2017, 1, 5, 13, 52, 55]));
+            },
+            timeout: const Timeout(Duration(minutes: 1)),
+          );
+        }
       }
     });
   });
