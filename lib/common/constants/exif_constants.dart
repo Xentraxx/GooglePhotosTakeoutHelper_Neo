@@ -5,6 +5,7 @@ library;
 /// Also used to check whether an extension is unsupported for ExifTool writes.
 const Map<String, String> exifToolUnsupportedExtensionLabels = {
   '.avi': 'AVI',
+  '.flv': 'FLV',
   '.mpg': 'MPEG',
   '.mpeg': 'MPEG',
   '.mts': 'MTS',
@@ -17,6 +18,7 @@ const Map<String, String> exifToolUnsupportedExtensionLabels = {
 /// Also used to check whether a MIME type is unsupported for ExifTool writes.
 const Map<String, String> exifToolUnsupportedMimeLabels = {
   'video/x-msvideo': 'AVI',
+  'video/x-flv': 'FLV',
   'video/mpeg': 'MPEG',
   'video/mp2t': 'MTS',
   'model/vnd.mts': 'MTS',
@@ -49,3 +51,12 @@ const Set<String> supportedNativeExifMimeTypes = {
   'image/tiff-fx',
   'image/x-portable-anymap',
 };
+
+/// Media MIME types that carry no EXIF capture date of their own.
+///
+/// A missing EXIF date is expected for these formats, so Step 4 falls back to
+/// the JSON/filename/folder-year extractors instead of reporting the format as
+/// unsupported or "unusual". GIF has no EXIF block at all; any metadata it does
+/// have (XMP/comment extensions) is only readable through ExifTool, which is
+/// still attempted first when available.
+const Set<String> mimeTypesWithoutExifDate = <String>{'image/gif'};

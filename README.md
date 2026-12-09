@@ -307,6 +307,8 @@ For automation, headless systems, or advanced users:
 gpth --input "/path/to/Takeout/Google Photos" --output "/path/to/organized" --albums "shortcut"
 ```
 
+> All boolean flags accept a `--no-` prefix to negate them (e.g. `--no-write-exif`, `--no-save-log`, `--no-resume`); `--help` is the only exception.
+
 ### Core Arguments
 
 | Argument         | Description                                                                                   |
@@ -420,7 +422,7 @@ You can configure extension fixing behavior with:
 
 | Argument                        | Description                                           | Technical Details                                                                                                                                                   | When to Use                                                                                                   |
 |---------------------------------|-------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| `--fix-extensions=none`         | **Disable extension fixing entirely**                 | Files keep their original extensions regardless of content type. EXIF writing may fail for mismatched files.                                                        | When you're certain all extensions are correct, or when you want to preserve original filenames at all costs. |
+| `--fix-extensions=none`         | **Disable extension fixing entirely**                 | Files keep their original extensions regardless of content type. Discovery still detects media by file content and Takeout JSON sidecars, so mislabeled files are processed instead of silently skipped. EXIF writing may fail for mismatched files. | When you're certain all extensions are correct, or when you want to preserve original filenames at all costs. |
 | `--fix-extensions=standard`     | **Default: Fix extensions but skip TIFF-based files** | Renames files where extension doesn't match MIME type, but avoids TIFF-based formats (like RAW files from cameras) which are often misidentified by MIME detection. | **Recommended for most users**. Balances safety with effectiveness. Good for typical Google Photos exports.   |
 | `--fix-extensions=conservative` | **Skip both TIFF-based and JPEG files**               | Most cautious approach - only fixes clearly incorrect extensions while avoiding both TIFF formats AND actual JPEG files to prevent any potential issues.            | When you have valuable photos and want maximum safety, or when you've had issues with previous modes.         |
 | `--fix-extensions=solo`         | **Fix extensions then exit immediately**              | Performs extension fixing as a standalone operation without running the full GPTH processing pipeline. Useful for preprocessing files before the main operation.    | When you want to fix extensions first, then run GPTH again, or when integrating with other tools.             |

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:console_bars/console_bars.dart';
 import 'package:gpth_neo/gpth_lib_exports.dart';
-import 'package:mime/mime.dart';
 import 'package:path/path.dart' as path;
 
 /// Service that encapsulates the full logic of Step 2 (Discover & classify media).
@@ -511,33 +510,57 @@ class DiscoverMediaService with LoggerMixin {
     final ProcessingContext context,
   ) async* {
     if (context.config.extensionFixing == ExtensionFixingMode.none) {
+      // Extension fixing is disabled, so names cannot be trusted: a media file
+      // may have a wrong, missing or non-standard extension (e.g. a Matroska
+      // file named .mp4). Three independent signals are combined and a file is
+      // discovered when **any** of them says "media":
+      //   1. known media extension / extension-based MIME (cheap, no I/O),
+      //   2. content sniff of the leading bytes,
+      //   3. an existing Takeout JSON sidecar in any naming variant
+      //      (supplemental-metadata, truncated, bracket-swapped, ...).
+      // Previously only the header sniff plus a literal `<file>.json` were
+      // checked, which silently dropped `audio/weba` (EBML/Matroska/WebM,
+      // upstream dart-lang/tools#421) and sidecar-only assets.
       await for (final entity in directory.list(recursive: true)) {
-        if (entity is File) {
-          try {
-            const headerSize = 512;
-            final fileSize = await entity.length();
-            final bytesToRead = fileSize < headerSize ? fileSize : headerSize;
-
-            final headerBytes = await entity.openRead(0, bytesToRead).first;
-            final String? mimeType = lookupMimeType(
-              entity.path,
-              headerBytes: headerBytes,
-            );
-
-            if (mimeType != null &&
-                (mimeType.startsWith('image/') ||
-                    mimeType.startsWith('video/'))) {
-              yield FileEntity(sourcePath: entity.path);
-              continue;
-            }
-
-            final metadataFile = File('${entity.path}.json');
-            if (await metadataFile.exists()) {
-              yield FileEntity(sourcePath: entity.path);
-            }
-          } catch (_) {
+        if (entity is! File) {
+          continue;
+        }
+        try {
+          // JSON files are sidecars, never media assets themselves.
+          if (path.extension(entity.path).toLowerCase() == '.json') {
             continue;
           }
+
+          if (isPhotoOrVideoFile(entity)) {
+            yield FileEntity(sourcePath: entity.path);
+            continue;
+          }
+
+          const headerSize = 512;
+          final fileSize = await entity.length();
+          if (fileSize == 0) {
+            continue;
+          }
+
+          final bytesToRead = fileSize < headerSize ? fileSize : headerSize;
+          final headerBytes = await entity.openRead(0, bytesToRead).first;
+          if (looksLikePhotoOrVideoContent(entity, headerBytes)) {
+            yield FileEntity(sourcePath: entity.path);
+            continue;
+          }
+
+          // A sidecar proves Google exported this file as media, even when
+          // neither its name nor its header is recognizable.
+          final File? sidecar =
+              await JsonMetadataMatcherService.findJsonForFile(
+                entity,
+                tryhard: false,
+              );
+          if (sidecar != null) {
+            yield FileEntity(sourcePath: entity.path);
+          }
+        } catch (_) {
+          continue;
         }
       }
     } else {

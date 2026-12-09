@@ -408,5 +408,43 @@ void main() {
         reason: 'Unsupported AVI files must not be written to by ExifTool',
       );
     });
+
+    test('FLV file is not written to', () async {
+      final tracking = _TagCapturingExifToolService();
+      final service = WriteExifProcessingService(exifTool: tracking);
+
+      // "FLV\x01" signature — detected as video/x-flv.
+      final flvFile = fixture.createFile('video.flv', [0x46, 0x4C, 0x56, 0x01]);
+
+      final fe = FileEntity(sourcePath: flvFile.path, targetPath: flvFile.path);
+
+      final collection = MediaEntityCollection();
+      collection.add(
+        MediaEntity(
+          primaryFile: fe,
+          dateTaken: DateTime.utc(2023, 6, 2),
+          dateTimeExtractionMethod: DateTimeExtractionMethod.json,
+        ),
+      );
+
+      final ctx = ProcessingContext(
+        config: ProcessingConfig(
+          inputPath: fixture.basePath,
+          outputPath: fixture.basePath,
+          disableResumeCheck: true,
+        ),
+        mediaCollection: collection,
+        inputDirectory: Directory(fixture.basePath),
+        outputDirectory: Directory(fixture.basePath),
+      );
+
+      await service.processCollection(context: ctx);
+
+      expect(
+        tracking.writtenTagsByFile,
+        isEmpty,
+        reason: 'Unsupported FLV files must not be written to by ExifTool',
+      );
+    });
   });
 }

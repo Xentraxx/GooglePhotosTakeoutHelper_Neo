@@ -5,6 +5,7 @@
 /// accurate chronological organization of media files.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:coordinate_converter/coordinate_converter.dart';
@@ -98,6 +99,64 @@ void main() {
         ).exifDateTimeExtractor(txtFile, globalConfig: globalConfig);
 
         expect(result, isNull);
+      });
+
+      // Issue #157: GIF has no EXIF block, so a missing date is expected and
+      // must fall back to the JSON/filename/folder-year extractors instead of
+      // being reported as an unsupported or "unusual" format.
+      group('GIF without EXIF date (issue #157)', () {
+        // 1x1 transparent GIF89a — a valid image with no metadata.
+        final List<int> onePixelGif = base64Decode(
+          'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+        );
+
+        test('is not reported as an unusual mime type', () async {
+          final gifFile = fixture.createFile('animation.gif', onePixelGif);
+          final loggingService = LoggingService(enableColors: false);
+          globalConfig.exifToolInstalled = true;
+
+          final extractor = ExifDateExtractor(
+            ServiceContainer.instance.exifTool!,
+          )..logger = loggingService;
+
+          final result = await extractor.exifDateTimeExtractor(
+            gifFile,
+            globalConfig: globalConfig,
+          );
+
+          expect(result, isNull);
+          expect(
+            loggingService.errors.where(
+              (final message) => message.contains('unusual mime type'),
+            ),
+            isEmpty,
+          );
+        });
+
+        test(
+          'does not warn about ExifTool-only support when it is missing',
+          () async {
+            final gifFile = fixture.createFile('no-exiftool.gif', onePixelGif);
+            final loggingService = LoggingService(enableColors: false);
+
+            const extractor = ExifDateExtractor(null);
+            extractor.logger = loggingService;
+
+            final result = await extractor.exifDateTimeExtractor(
+              gifFile,
+              globalConfig: globalConfig,
+            );
+
+            expect(result, isNull);
+            expect(
+              loggingService.warnings.where(
+                (final message) =>
+                    message.contains('only supported with exiftool'),
+              ),
+              isEmpty,
+            );
+          },
+        );
       });
     });
     group('Guess Date Extractor', () {

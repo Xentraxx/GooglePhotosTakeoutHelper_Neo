@@ -305,6 +305,14 @@ class ExifDateExtractor with LoggerMixin {
       logWarning(
         '[Step 4/8] ${file.path} has a mimeType of $mimeType. However, could not read it with exif_reader. The file may be corrupt.',
       );
+    } else if (mimeType != null &&
+        mimeTypesWithoutExifDate.contains(mimeType)) {
+      // Known format without an EXIF date (e.g. GIF): fall back to the
+      // JSON/filename/folder-year extractors instead of flagging the format
+      // as unsupported (issue #157).
+      logDebug(
+        '[Step 4/8] No EXIF date in ${file.path} ($mimeType); this format carries none. Using JSON/filename/folder fallbacks.',
+      );
     } else if (globalConfig.exifToolInstalled == true) {
       logError(
         '[Step 4/8] $mimeType is an unusual mime type we cannot handle natively. Please create an issue if you get this often.',
