@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:exif_reader/exif_reader.dart';
 import 'package:gpth_neo/gpth_lib_exports.dart';
-import 'package:mime/mime.dart';
 
 class _SmartReadResult {
   _SmartReadResult(this.bytes, this.usedHeadOnly);
@@ -227,9 +226,12 @@ class ExifDateExtractor with LoggerMixin {
       return null;
     }
 
-    // MIME detection uses only a tiny header
-    final List<int> headerBytes = await File(file.path).openRead(0, 128).first;
-    final String? mimeType = lookupMimeType(
+    // MIME detection uses a small header; large enough for EBML DocType so
+    // Matroska/WebM are not misclassified as audio/weba.
+    final List<int> headerBytes = await File(
+      file.path,
+    ).openRead(0, MimeTypeService.recommendedHeaderSize).first;
+    final String? mimeType = MimeTypeService.resolveMimeType(
       file.path,
       headerBytes: headerBytes,
     );

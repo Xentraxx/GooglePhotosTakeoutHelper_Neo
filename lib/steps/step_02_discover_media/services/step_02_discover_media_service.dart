@@ -536,7 +536,7 @@ class DiscoverMediaService with LoggerMixin {
             continue;
           }
 
-          const headerSize = 512;
+          const headerSize = MimeTypeService.recommendedHeaderSize;
           final fileSize = await entity.length();
           if (fileSize == 0) {
             continue;

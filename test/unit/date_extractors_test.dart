@@ -158,6 +158,87 @@ void main() {
           },
         );
       });
+
+      // Issue #157: dart:mime reports the EBML signature as audio/weba, which
+      // routed Matroska/WebM through the "unsupported MIME" tail instead of the
+      // video branch.
+      group('Matroska/WebM are treated as video (issue #157)', () {
+        List<int> ebmlHeader(final String docType) {
+          final List<int> docTypeBytes = docType.codeUnits;
+          final List<int> payload = <int>[
+            0x42,
+            0x86,
+            0x81,
+            0x01,
+            0x42,
+            0x82,
+            0x80 | docTypeBytes.length,
+            ...docTypeBytes,
+          ];
+          return <int>[
+            0x1A,
+            0x45,
+            0xDF,
+            0xA3,
+            0x80 | payload.length,
+            ...payload,
+            ...List<int>.filled(600, 0),
+          ];
+        }
+
+        test('is not reported as an unusual mime type', () async {
+          globalConfig.exifToolInstalled = true;
+          final loggingService = LoggingService(enableColors: false);
+          final extractor = ExifDateExtractor(
+            ServiceContainer.instance.exifTool!,
+          )..logger = loggingService;
+
+          for (final entry in <String, String>{
+            'clip.mkv': 'matroska',
+            'clip.webm': 'webm',
+          }.entries) {
+            final file = fixture.createFile(entry.key, ebmlHeader(entry.value));
+
+            final result = await extractor.exifDateTimeExtractor(
+              file,
+              globalConfig: globalConfig,
+            );
+
+            expect(result, isNull);
+          }
+
+          expect(
+            loggingService.errors.where(
+              (final message) => message.contains('unusual mime type'),
+            ),
+            isEmpty,
+          );
+        });
+
+        test('takes the video path when ExifTool is unavailable', () async {
+          final loggingService = LoggingService(enableColors: false);
+          const extractor = ExifDateExtractor(null);
+          extractor.logger = loggingService;
+
+          final file = fixture.createFile('clip.mkv', ebmlHeader('matroska'));
+
+          final result = await extractor.exifDateTimeExtractor(
+            file,
+            globalConfig: globalConfig,
+          );
+
+          expect(result, isNull);
+          // The non-video fallback would claim the format needs ExifTool; the
+          // video branch returns quietly instead.
+          expect(
+            loggingService.warnings.where(
+              (final message) =>
+                  message.contains('likely only supported with exiftool'),
+            ),
+            isEmpty,
+          );
+        });
+      });
     });
     group('Guess Date Extractor', () {
       group('IMG filename patterns', () {

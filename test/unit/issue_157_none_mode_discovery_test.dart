@@ -70,14 +70,31 @@ void main() {
     }
 
     // EBML signature shared by Matroska/WebM — `dart:mime` reports it as
-    // `audio/weba` (upstream dart-lang/tools#421).
-    final List<int> ebmlBytes = <int>[
-      0x1A,
-      0x45,
-      0xDF,
-      0xA3,
-      ...List<int>.filled(64, 0),
-    ];
+    // `audio/weba` (upstream dart-lang/tools#421). Includes a real DocType so
+    // the container can be classified without relying on the extension.
+    List<int> ebmlBytes(final String docType) {
+      final List<int> docTypeBytes = docType.codeUnits;
+      final List<int> payload = <int>[
+        0x42,
+        0x86,
+        0x81,
+        0x01,
+        0x42,
+        0x82,
+        0x80 | docTypeBytes.length,
+        ...docTypeBytes,
+      ];
+      return <int>[
+        0x1A,
+        0x45,
+        0xDF,
+        0xA3,
+        0x80 | payload.length,
+        ...payload,
+        ...List<int>.filled(1024, 0),
+      ];
+    }
+
     final List<int> jpegBytes = <int>[
       0xFF,
       0xD8,
@@ -87,8 +104,8 @@ void main() {
     ];
 
     test('discovers Matroska/WebM that mime reports as audio/weba', () async {
-      createYearFile('clip.mkv', ebmlBytes);
-      createYearFile('clip.webm', ebmlBytes);
+      createYearFile('clip.mkv', ebmlBytes('matroska'));
+      createYearFile('clip.webm', ebmlBytes('webm'));
 
       final names = await discoverNames();
 
@@ -96,7 +113,7 @@ void main() {
     });
 
     test('discovers an EBML video container with no extension', () async {
-      createYearFile('clip', ebmlBytes);
+      createYearFile('clip', ebmlBytes('matroska'));
 
       final names = await discoverNames();
 
@@ -126,8 +143,8 @@ void main() {
     );
 
     test('does not treat audio-only WebM/Matroska as media', () async {
-      createYearFile('sound.weba', ebmlBytes);
-      createYearFile('sound.mka', ebmlBytes);
+      createYearFile('sound.weba', ebmlBytes('webm'));
+      createYearFile('sound.mka', ebmlBytes('matroska'));
 
       final names = await discoverNames();
 

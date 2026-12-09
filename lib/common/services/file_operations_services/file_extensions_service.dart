@@ -53,29 +53,20 @@ bool isPhotoOrVideoFile(final File file) {
 /// video, even if the file's name/extension is missing or wrong.
 ///
 /// Needed when extension fixing is disabled, where mislabeled files are
-/// expected to survive with their original names.
+/// expected to survive with their original names. [MimeTypeService.resolveMimeType]
+/// handles the EBML/Matroska/WebM misclassification and keeps audio-only
+/// containers out.
 bool looksLikePhotoOrVideoContent(
   final File file,
   final List<int> headerBytes,
 ) {
   // Magic bytes win over the extension in `dart:mime`.
-  final String mime = lookupMimeType(file.path, headerBytes: headerBytes) ?? '';
-  if (mime.startsWith('image/') ||
+  final String mime =
+      MimeTypeService.resolveMimeType(file.path, headerBytes: headerBytes) ??
+      '';
+  return mime.startsWith('image/') ||
       mime.startsWith('video/') ||
-      _mediaMimeOverrides.contains(mime)) {
-    return true;
-  }
-
-  // `dart:mime` maps the EBML signature shared by Matroska and WebM to
-  // `audio/weba` (upstream bug: https://github.com/dart-lang/tools/issues/421).
-  // The EBML header alone cannot distinguish video containers from audio-only
-  // ones, so trust the extension to keep `.weba`/`.mka` audio out.
-  if (mime == 'audio/weba') {
-    final String extension = p.extension(file.path).toLowerCase();
-    return extension != '.weba' && extension != '.mka';
-  }
-
-  return false;
+      _mediaMimeOverrides.contains(mime);
 }
 
 /// Extension methods for Stream

@@ -543,5 +543,79 @@ void main() {
         expect(File('${albumDir.path}/IMG_0002.mp4').existsSync(), isFalse);
       });
     });
+
+    // ───────────────────────────────────────────────────────────────────────
+    // Issue #157: dart:mime reports the EBML signature as audio/weba, which
+    // made Step 1 warn and refuse to act on Matroska/WebM files. The DocType
+    // is now resolved, so valid .mkv/.webm are left alone and an EBML payload
+    // with a wrong extension gets the right one.
+    // ───────────────────────────────────────────────────────────────────────
+    group('Issue #157: Matroska/WebM extensions', () {
+      List<int> ebmlHeader(final String docType) {
+        final List<int> docTypeBytes = docType.codeUnits;
+        final List<int> payload = <int>[
+          0x42,
+          0x86,
+          0x81,
+          0x01,
+          0x42,
+          0x82,
+          0x80 | docTypeBytes.length,
+          ...docTypeBytes,
+        ];
+        return <int>[
+          0x1A,
+          0x45,
+          0xDF,
+          0xA3,
+          0x80 | payload.length,
+          ...payload,
+          ...List<int>.filled(600, 0),
+        ];
+      }
+
+      test('does not rename a valid .mkv (no warning path)', () async {
+        final dir = fixture.createDirectory('issue-157-mkv');
+        final file = File('${dir.path}/clip.mkv')
+          ..createSync()
+          ..writeAsBytesSync(ebmlHeader('matroska'));
+
+        final fixedCount = await extensionFixingService.fixIncorrectExtensions(
+          dir,
+        );
+
+        expect(fixedCount, equals(0));
+        expect(file.existsSync(), isTrue);
+      });
+
+      test('does not rename a valid .webm (no warning path)', () async {
+        final dir = fixture.createDirectory('issue-157-webm');
+        final file = File('${dir.path}/clip.webm')
+          ..createSync()
+          ..writeAsBytesSync(ebmlHeader('webm'));
+
+        final fixedCount = await extensionFixingService.fixIncorrectExtensions(
+          dir,
+        );
+
+        expect(fixedCount, equals(0));
+        expect(file.existsSync(), isTrue);
+      });
+
+      test('renames a Matroska payload named .mp4 to .mkv', () async {
+        final dir = fixture.createDirectory('issue-157-mislabeled-mp4');
+        final file = File('${dir.path}/clip.mp4')
+          ..createSync()
+          ..writeAsBytesSync(ebmlHeader('matroska'));
+
+        final fixedCount = await extensionFixingService.fixIncorrectExtensions(
+          dir,
+        );
+
+        expect(fixedCount, equals(1));
+        expect(file.existsSync(), isFalse);
+        expect(File('${dir.path}/clip.mkv').existsSync(), isTrue);
+      });
+    });
   });
 }

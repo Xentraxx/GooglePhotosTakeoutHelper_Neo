@@ -6,7 +6,6 @@ import 'package:gpth_neo/gpth_lib_exports.dart';
 import 'package:image/image.dart';
 import 'package:intl/intl.dart';
 import 'package:meta/meta.dart' show visibleForTesting;
-import 'package:mime/mime.dart' as mime;
 
 /// NOTE (2025-09-07): No functional changes required in this module for items 1–6.
 ///  - (1) Argfile without `-common_args` and (2) adding `-m` and (4) timeouts are handled in ExifToolService.
@@ -548,12 +547,18 @@ class WriteExifProcessingService with LoggerMixin {
           // when the file bytes are JPEG. Treating those as HEIC causes
           // ExifTool "Not a valid HEIC" batch-split cascades.
           try {
-            final header = await file.openRead(0, 128).first;
+            final header = await file
+                .openRead(0, MimeTypeService.recommendedHeaderSize)
+                .first;
             if (_looksLikeJpeg(header)) {
               mimeHeader = 'image/jpeg';
             } else {
               mimeHeader =
-                  mime.lookupMimeType('', headerBytes: header) ?? 'image/heic';
+                  MimeTypeService.resolveMimeType(
+                    file.path,
+                    headerBytes: header,
+                  ) ??
+                  'image/heic';
             }
           } catch (_) {
             mimeHeader = 'image/heic';
@@ -566,9 +571,14 @@ class WriteExifProcessingService with LoggerMixin {
           // Without this check the file is sent to ExifTool as PNG, which rejects
           // it with "Not a valid PNG" and triggers an expensive binary-split cascade.
           try {
-            final header = await file.openRead(0, 128).first;
+            final header = await file
+                .openRead(0, MimeTypeService.recommendedHeaderSize)
+                .first;
             mimeHeader =
-                mime.lookupMimeType(file.path, headerBytes: header) ??
+                MimeTypeService.resolveMimeType(
+                  file.path,
+                  headerBytes: header,
+                ) ??
                 'image/png';
           } catch (_) {
             mimeHeader = 'image/png';
@@ -583,11 +593,16 @@ class WriteExifProcessingService with LoggerMixin {
           mimeExt = 'video/quicktime';
         } else {
           try {
-            final header = await file.openRead(0, 128).first;
-            mimeHeader = mime.lookupMimeType(file.path, headerBytes: header);
-            mimeExt = mime.lookupMimeType(file.path);
+            final header = await file
+                .openRead(0, MimeTypeService.recommendedHeaderSize)
+                .first;
+            mimeHeader = MimeTypeService.resolveMimeType(
+              file.path,
+              headerBytes: header,
+            );
+            mimeExt = MimeTypeService.resolveMimeType(file.path);
           } catch (_) {
-            mimeHeader = mime.lookupMimeType(file.path);
+            mimeHeader = MimeTypeService.resolveMimeType(file.path);
             mimeExt = mimeHeader;
           }
         }

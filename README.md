@@ -462,6 +462,14 @@ If ExifTool is **not** found in `PATH` or next to the GPTH binary, GPTH falls ba
 | Captions/descriptions (from Takeout JSON) | JPEG: native writer (no ExifTool call); other formats: EXIF `ImageDescription` in the file's existing ExifTool write | Written to **JPEG only**, as EXIF `ImageDescription` **only**; PNG/video/HEIC captions are skipped with a per-file warning |
 | UTC timezone offsets (`OffsetTime*`) | Written alongside dates                                                    | Written to JPEG alongside dates                                                                                                           |
 
+#### Formats ExifTool Cannot Write
+
+Some containers can only be *read* by ExifTool; date and GPS writes are rejected for them. These files are still discovered, sorted into their date folders and have their dates read (so ordering is correct), but Step 7 pre-skips the metadata write instead of failing a batch and retrying every file individually:
+
+`AVI`, `MPEG`, `MTS`/`M2TS`, `WMV`, `BMP`, `FLV`, `MKV`, `WebM`.
+
+Use `--no-write-exif` to skip Step 7 entirely (no EXIF, GPS or caption writes at all) while keeping filename and date-folder organization.
+
 
 #### Practical Examples
 

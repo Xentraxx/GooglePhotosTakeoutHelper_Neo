@@ -446,5 +446,60 @@ void main() {
         reason: 'Unsupported FLV files must not be written to by ExifTool',
       );
     });
+
+    // Issue #157: ExifTool cannot write MKV/WEBM containers; they used to fail
+    // the whole batch and trigger the per-file retry cascade.
+    test('MKV and WebM files are not written to', () async {
+      final tracking = _TagCapturingExifToolService();
+      final service = WriteExifProcessingService(exifTool: tracking);
+
+      final List<int> ebml = <int>[
+        0x1A,
+        0x45,
+        0xDF,
+        0xA3,
+        0x84,
+        0x42,
+        0x86,
+        0x81,
+        0x01,
+        ...List<int>.filled(600, 0),
+      ];
+      final mkvFile = fixture.createFile('video.mkv', ebml);
+      final webmFile = fixture.createFile('video.webm', ebml);
+
+      final collection = MediaEntityCollection();
+      for (final file in <File>[mkvFile, webmFile]) {
+        collection.add(
+          MediaEntity(
+            primaryFile: FileEntity(
+              sourcePath: file.path,
+              targetPath: file.path,
+            ),
+            dateTaken: DateTime.utc(2023, 6, 3),
+            dateTimeExtractionMethod: DateTimeExtractionMethod.json,
+          ),
+        );
+      }
+
+      final ctx = ProcessingContext(
+        config: ProcessingConfig(
+          inputPath: fixture.basePath,
+          outputPath: fixture.basePath,
+          disableResumeCheck: true,
+        ),
+        mediaCollection: collection,
+        inputDirectory: Directory(fixture.basePath),
+        outputDirectory: Directory(fixture.basePath),
+      );
+
+      await service.processCollection(context: ctx);
+
+      expect(
+        tracking.writtenTagsByFile,
+        isEmpty,
+        reason: 'Unsupported MKV/WebM files must not be written to by ExifTool',
+      );
+    });
   });
 }

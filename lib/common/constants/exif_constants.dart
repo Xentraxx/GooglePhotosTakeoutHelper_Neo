@@ -6,6 +6,8 @@ library;
 const Map<String, String> exifToolUnsupportedExtensionLabels = {
   '.avi': 'AVI',
   '.flv': 'FLV',
+  '.mkv': 'MKV',
+  '.webm': 'WEBM',
   '.mpg': 'MPEG',
   '.mpeg': 'MPEG',
   '.mts': 'MTS',
@@ -19,6 +21,13 @@ const Map<String, String> exifToolUnsupportedExtensionLabels = {
 const Map<String, String> exifToolUnsupportedMimeLabels = {
   'video/x-msvideo': 'AVI',
   'video/x-flv': 'FLV',
+  'video/x-matroska': 'MKV',
+  'video/webm': 'WEBM',
+  // Safety net for EBML files dart:mime still reports as audio, before/without
+  // DocType normalization (upstream dart-lang/tools#421).
+  'audio/weba': 'MKV/WEBM',
+  'audio/x-matroska': 'MKV',
+  'audio/webm': 'WEBM',
   'video/mpeg': 'MPEG',
   'video/mp2t': 'MTS',
   'model/vnd.mts': 'MTS',

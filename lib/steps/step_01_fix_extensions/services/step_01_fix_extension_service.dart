@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:console_bars/console_bars.dart';
 import 'package:gpth_neo/gpth_lib_exports.dart';
-import 'package:mime/mime.dart';
 import 'package:path/path.dart' as path;
 
 /// Service for detecting and fixing incorrect file extensions
@@ -97,12 +96,15 @@ class FixExtensionService with LoggerMixin {
     final bool skipJpegFiles,
     final bool skipExtras,
   ) async {
-    // Read file header to determine actual MIME type
-    final List<int> headerBytes = await file.openRead(0, 128).first;
+    // Read file header to determine actual MIME type. The header is large
+    // enough for EBML DocType, so Matroska/WebM can be told apart from
+    // audio containers (resolveMimeType normalizes dart:mime's audio/weba).
+    final List<int> headerBytes = await file
+        .openRead(0, MimeTypeService.recommendedHeaderSize)
+        .first;
     final String? actualMimeType =
         _detectMimeByMagicBytes(headerBytes) ??
-        lookupMimeType('', headerBytes: headerBytes) ??
-        lookupMimeType(file.path, headerBytes: headerBytes);
+        MimeTypeService.resolveMimeType(file.path, headerBytes: headerBytes);
 
     // Skip if we can't determine the actual type
     if (actualMimeType == null) return false;
@@ -110,7 +112,9 @@ class FixExtensionService with LoggerMixin {
     // Skip JPEG files if in conservative mode
     if (skipJpegFiles && actualMimeType == 'image/jpeg') return false;
 
-    final String? extensionMimeType = lookupMimeType(file.path);
+    final String? extensionMimeType = MimeTypeService.resolveMimeType(
+      file.path,
+    );
 
     // Skip TIFF-based files (like RAW formats) as MIME detection often
     // misidentifies these formats, and renaming could break camera software compatibility
