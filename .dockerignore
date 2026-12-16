@@ -1,0 +1,8 @@
+.git
+.github
+.fvm
+.dart_tool
+test
+scripts
+*.md
+LICENSE
