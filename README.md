@@ -83,6 +83,19 @@ dart compile exe bin/gpth.dart -o gpth
   ```
   - Or download from [exiftool.org](https://exiftool.org/) and place `exiftool` in PATH or same folder as `gpth`
 
+### Docker / Podman (No Host Installs)
+
+Build an image with `gpth`, `ExifTool`, and `7zip` included (requires no Dart, Perl, or ExifTool on the host):
+
+```bash
+docker build -t gpth .
+docker run --rm -it -v "/path/to/Takeout:/data" gpth
+```
+
+This runs non-destructively (`--keep-input`) against `/data/Google Photos` and writes to `/data/Organized Photos`. Pass any `gpth` flags after `gpth` to override the defaults (e.g. for localized folder names or custom options).
+
+(`podman` works identically; on SELinux distros such as Fedora, add `--security-opt label=disable`.)
+
   **If you're using Arch btw, here is a PKGBUILD**
 ```bash
 pkgname=gpth-neo-bin
@@ -507,6 +520,11 @@ Use `--no-write-exif` to skip Step 7 entirely (no EXIF, GPS or caption writes at
 **Basic usage:**
 ```bash
 gpth --input "~/Takeout/Google Photos" --output "~/Photos" --albums "shortcut"
+```
+
+**Non-destructive run (keeps original input untouched so you can retry with different flags):**
+```bash
+gpth --input "~/Takeout/Google Photos" --output "~/Photos" --albums "shortcut" --keep-input
 ```
 
 **Move files with year folders:**
