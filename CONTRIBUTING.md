@@ -31,6 +31,19 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
    dart test
    ```
 
+### Nix Development Environment
+
+A `flake.nix` provides the development dependencies.
+
+1. Get started with:
+   ```bash
+   nix develop
+   ```
+2. Verify your setup by running tests:
+   ```bash
+   dart test
+   ```
+
 ## How to Contribute
 
 ### Reporting Issues
