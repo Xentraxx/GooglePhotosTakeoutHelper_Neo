@@ -283,6 +283,10 @@ Future<void> main(final List<String> arguments) async {
     // Parse command line arguments
     final config = await _parseArguments(parsedArguments);
     if (config == null) {
+      // The service container may have started a persistent exiftool process
+      // during initialization. Dispose it before returning so --help and other
+      // early-exit paths do not hang waiting on that child process.
+      await ServiceContainer.instance.dispose();
       return; // Help was shown or other early exit
     }
 
